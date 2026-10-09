@@ -22,7 +22,7 @@ export const findCustomerProfileById = async (cid) => {
         UNION ALL
         SELECT
             cid, name, mobile, email, Address, dob, cardno, expiry, pack, pmode, amount, cstatus, status
-        FROM `jusjumpin_in_net`.customer
+        FROM jusjumpin_in_net.customer
         WHERE cid = ?
         LIMIT 1
         `,
@@ -56,7 +56,7 @@ export const findCustomerForDashboard = async (cid) => {
         UNION ALL
         SELECT
             cid, name, mobile, email, pack, cardno, expiry, nextfdate, nextftime, fdstatus, cstatus, status
-        FROM `jusjumpin_in_net`.customer
+        FROM jusjumpin_in_net.customer
         WHERE cid = ?
         LIMIT 1
         `,
@@ -75,7 +75,7 @@ export const countActiveBookings = async (customerId) => {
         `
         SELECT (
           (SELECT COUNT(*) FROM booking WHERE cusref = ? AND status = 1) +
-          (SELECT COUNT(*) FROM `jusjumpin_in_net`.booking WHERE cusref = ? AND status = 1)
+          (SELECT COUNT(*) FROM jusjumpin_in_net.booking WHERE cusref = ? AND status = 1)
         ) AS total
         `,
         [String(customerId), String(customerId)]
@@ -93,7 +93,7 @@ export const countPartyFiles = async (mobile) => {
         `
         SELECT (
           (SELECT COUNT(*) FROM bill WHERE mobile = ? AND status = 1) +
-          (SELECT COUNT(*) FROM `jusjumpin_in_net`.bill WHERE mobile = ? AND status = 1)
+          (SELECT COUNT(*) FROM jusjumpin_in_net.bill WHERE mobile = ? AND status = 1)
         ) AS total
         `,
         [mobile, mobile]
@@ -111,7 +111,7 @@ export const countOpenQueries = async (mobile) => {
         `
         SELECT (
           (SELECT COUNT(*) FROM query WHERE mobile = ? AND status != 'closed') +
-          (SELECT COUNT(*) FROM `jusjumpin_in_net`.query WHERE mobile = ? AND status != 'closed')
+          (SELECT COUNT(*) FROM jusjumpin_in_net.query WHERE mobile = ? AND status != 'closed')
         ) AS total
         `,
         [mobile, mobile]
@@ -128,7 +128,7 @@ export const findStores = async () => {
         `
         SELECT uname FROM admin WHERE utype = 'store' AND status = 1
         UNION ALL
-        SELECT uname FROM `jusjumpin_in_net`.admin WHERE utype = 'store' AND status = 1
+        SELECT uname FROM jusjumpin_in_net.admin WHERE utype = 'store' AND status = 1
         `
     );
 
@@ -159,7 +159,7 @@ export const findNextVisit = async (customerId) => {
         UNION ALL
         SELECT
             bid, bookid, date, time, endtime, strtime, duration, pack, cusname
-        FROM `jusjumpin_in_net`.booking
+        FROM jusjumpin_in_net.booking
         WHERE cusref = ?
           AND date >= CURDATE()
           AND cancellation_flag = 0
@@ -197,7 +197,7 @@ export const findLatestBill = async (mobile) => {
         UNION ALL
         SELECT
             blid, date, time, bkngno, fblno, event_type, net, finalamt, advance, pending, payment_mode, status
-        FROM `jusjumpin_in_net`.bill
+        FROM jusjumpin_in_net.bill
         WHERE mobile = ?
         ORDER BY date DESC, blid DESC
         LIMIT 1
@@ -229,7 +229,7 @@ export const getPendingAmount = async (mobile) => {
         FROM (
           SELECT pending FROM bill WHERE mobile = ?
           UNION ALL
-          SELECT pending FROM `jusjumpin_in_net`.bill WHERE mobile = ?
+          SELECT pending FROM jusjumpin_in_net.bill WHERE mobile = ?
         ) AS combined_bills
         `,
         [mobile, mobile]
@@ -261,7 +261,7 @@ export const findLatestEvent = async (mobile) => {
         UNION ALL
         SELECT
             blid, event_type, bdate, fdate, ftime, tslot, theme, status
-        FROM `jusjumpin_in_net`.bill
+        FROM jusjumpin_in_net.bill
         WHERE mobile = ?
           AND event_type IS NOT NULL
           AND event_type <> ''

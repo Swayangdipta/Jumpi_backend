@@ -76,7 +76,7 @@ export const findBillsByMobile = async ({
             event_type, payment_mode, discount, discount_reason,
             amt_cash, amt_upi_online, amt_card, amt_bank_transfer,
             status, accepted, clientnote, reason
-        FROM `jusjumpin_in_net`.bill
+        FROM jusjumpin_in_net.bill
         WHERE mobile = ?
         
         ORDER BY date DESC, blid DESC
@@ -97,7 +97,7 @@ export const countBillsByMobile = async (mobile) => {
         `
         SELECT (
           (SELECT COUNT(*) FROM bill WHERE mobile = ?) +
-          (SELECT COUNT(*) FROM `jusjumpin_in_net`.bill WHERE mobile = ?)
+          (SELECT COUNT(*) FROM jusjumpin_in_net.bill WHERE mobile = ?)
         ) AS total
         `,
         [mobile, mobile]
@@ -231,7 +231,7 @@ export const findBillById = async ({
             finalamt, advance, pending, amode, fmode, salesperson, promocode, status, accepted,
             clientnote, reason, event_type, payment_mode, discount, discount_reason,
             amt_cash, amt_upi_online, amt_card, amt_bank_transfer, card_digits, txn_digits
-        FROM `jusjumpin_in_net`.bill
+        FROM jusjumpin_in_net.bill
         WHERE blid = ? AND mobile = ?
         
         LIMIT 1

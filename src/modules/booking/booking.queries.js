@@ -76,8 +76,8 @@ export const findNextBooking = async (customerId) => {
       b.checkout, b.status, b.mstatus, b.reason,
       b.cancellation_flag, b.redeem_flag, b.qrserial,
       ${ACTIVITY_FIELDS}
-    FROM `jusjumpin_in_net`.booking b
-    LEFT JOIN `jusjumpin_in_net`.activity act ON b.pack = act.id
+    FROM jusjumpin_in_net.booking b
+    LEFT JOIN jusjumpin_in_net.activity act ON b.pack = act.id
     WHERE b.cusref = ?
       AND b.date >= CURDATE()
       AND b.cancellation_flag = 0
@@ -157,8 +157,8 @@ export const findBookingHistory = async ({
       b.checkout, b.status, b.mstatus, b.reason,
       b.cancellation_flag, b.redeem_flag, b.qrserial,
       ${ACTIVITY_FIELDS}
-    FROM `jusjumpin_in_net`.booking b
-    LEFT JOIN `jusjumpin_in_net`.activity act ON b.pack = act.id
+    FROM jusjumpin_in_net.booking b
+    LEFT JOIN jusjumpin_in_net.activity act ON b.pack = act.id
     WHERE b.cusref = ?
     
     ORDER BY date DESC, bid DESC
@@ -176,7 +176,7 @@ export const countBookings = async (customerId) => {
     `
     SELECT (
       (SELECT COUNT(*) FROM booking WHERE cusref = ?) +
-      (SELECT COUNT(*) FROM `jusjumpin_in_net`.booking WHERE cusref = ?)
+      (SELECT COUNT(*) FROM jusjumpin_in_net.booking WHERE cusref = ?)
     ) AS total
     `,
     [String(customerId), String(customerId)]
@@ -314,8 +314,8 @@ export const findBookingById = async ({
       b.cancellation_flag, b.redeem_flag,
       b.sprint, b.sockssl, b.qrserial,
       ${ACTIVITY_FIELDS}
-    FROM `jusjumpin_in_net`.booking b
-    LEFT JOIN `jusjumpin_in_net`.activity act ON b.pack = act.id
+    FROM jusjumpin_in_net.booking b
+    LEFT JOIN jusjumpin_in_net.activity act ON b.pack = act.id
     WHERE b.bid = ? AND b.cusref = ?
     
     LIMIT 1

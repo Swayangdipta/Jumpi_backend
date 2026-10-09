@@ -48,7 +48,7 @@ export const findQueriesByMobile = async ({
         SELECT
             id, date, time, queryno, bdate, name, mobile, email, address, kname, dob,
             noofprts, noofkids, notes, event_type, lead_source, status
-        FROM `jusjumpin_in_net`.query
+        FROM jusjumpin_in_net.query
         WHERE mobile = ?
         
         ORDER BY date DESC, id DESC
@@ -69,7 +69,7 @@ export const countQueriesByMobile = async (mobile) => {
         `
         SELECT (
           (SELECT COUNT(*) FROM query WHERE mobile = ?) +
-          (SELECT COUNT(*) FROM `jusjumpin_in_net`.query WHERE mobile = ?)
+          (SELECT COUNT(*) FROM jusjumpin_in_net.query WHERE mobile = ?)
         ) AS total
         `,
         [mobile, mobile]
@@ -130,7 +130,7 @@ export const findQueryById = async ({
         SELECT
             id, date, time, aby, staff, queryno, bdate, name, mobile, email, address, kname, dob,
             noofprts, noofkids, notes, event_type, lead_source, assignedby, assignedto, status
-        FROM `jusjumpin_in_net`.query
+        FROM jusjumpin_in_net.query
         WHERE id = ? AND mobile = ?
         
         LIMIT 1
