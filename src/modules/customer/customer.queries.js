@@ -46,13 +46,16 @@ export const findCustomerForDashboard = async (cid) => {
             pack,
             cardno,
             expiry,
+            nextfdate,
+            nextftime,
+            fdstatus,
             cstatus,
             status
         FROM customer
         WHERE cid = ?
         UNION ALL
         SELECT
-            cid, name, mobile, email, pack, cardno, expiry, cstatus, status
+            cid, name, mobile, email, pack, cardno, expiry, NULL AS nextfdate, NULL AS nextftime, NULL AS fdstatus, cstatus, status
         FROM jusjumpin_in_net.customer
         WHERE cid = ?
         LIMIT 1

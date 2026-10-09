@@ -31,8 +31,8 @@ export const findQueriesByMobile = async ({
             noofprts,
             noofkids,
             notes,
-            NULL AS event_type,
-            NULL AS lead_source,
+            event_type,
+            lead_source,
             status
         FROM query
         WHERE mobile = ?
@@ -103,8 +103,8 @@ export const findQueryById = async ({
             noofprts,
             noofkids,
             notes,
-            NULL AS event_type,
-            NULL AS lead_source,
+            event_type,
+            lead_source,
             assignedby,
             assignedto,
             status
@@ -136,8 +136,8 @@ export const insertQuery = async (data) => {
     const [result] = await db.execute(
         `
         INSERT INTO query (
-            date, time, queryno, name, mobile, email, address, notes, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+            date, time, queryno, name, mobile, email, address, notes, status, lead_source, event_type
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'App', 'Query')
         `,
         [date, time, queryno, data.name || '', data.mobile || '', data.email || '', data.address || '', data.notes || '']
     );
