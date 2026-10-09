@@ -42,10 +42,19 @@ export const findQueriesByMobile = async ({
             status
         FROM query
         WHERE mobile = ?
+        
+        UNION ALL
+        
+        SELECT
+            id, date, time, queryno, bdate, name, mobile, email, address, kname, dob,
+            noofprts, noofkids, notes, event_type, lead_source, status
+        FROM `jusjumpin_in_net`.query
+        WHERE mobile = ?
+        
         ORDER BY date DESC, id DESC
         LIMIT ? OFFSET ?
         `,
-        [mobile, limit, offset]
+        [mobile, mobile, limit, offset]
     );
 
     return rows;
@@ -58,11 +67,12 @@ export const findQueriesByMobile = async ({
 export const countQueriesByMobile = async (mobile) => {
     const [rows] = await db.execute(
         `
-        SELECT COUNT(*) AS total
-        FROM query
-        WHERE mobile = ?
+        SELECT (
+          (SELECT COUNT(*) FROM query WHERE mobile = ?) +
+          (SELECT COUNT(*) FROM `jusjumpin_in_net`.query WHERE mobile = ?)
+        ) AS total
         `,
-        [mobile]
+        [mobile, mobile]
     );
 
     return Number(rows[0]?.total || 0);
@@ -113,11 +123,19 @@ export const findQueryById = async ({
 
             status
         FROM query
-        WHERE id = ?
-          AND mobile = ?
+        WHERE id = ? AND mobile = ?
+        
+        UNION ALL
+        
+        SELECT
+            id, date, time, aby, staff, queryno, bdate, name, mobile, email, address, kname, dob,
+            noofprts, noofkids, notes, event_type, lead_source, assignedby, assignedto, status
+        FROM `jusjumpin_in_net`.query
+        WHERE id = ? AND mobile = ?
+        
         LIMIT 1
         `,
-        [queryId, mobile]
+        [queryId, mobile, queryId, mobile]
     );
 
     return rows[0] || null;

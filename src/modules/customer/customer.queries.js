@@ -19,9 +19,14 @@ export const findCustomerProfileById = async (cid) => {
             status
         FROM customer
         WHERE cid = ?
+        UNION ALL
+        SELECT
+            cid, name, mobile, email, Address, dob, cardno, expiry, pack, pmode, amount, cstatus, status
+        FROM `jusjumpin_in_net`.customer
+        WHERE cid = ?
         LIMIT 1
         `,
-        [cid]
+        [cid, cid]
     );
 
     return rows[0] || null;
@@ -48,9 +53,14 @@ export const findCustomerForDashboard = async (cid) => {
             status
         FROM customer
         WHERE cid = ?
+        UNION ALL
+        SELECT
+            cid, name, mobile, email, pack, cardno, expiry, nextfdate, nextftime, fdstatus, cstatus, status
+        FROM `jusjumpin_in_net`.customer
+        WHERE cid = ?
         LIMIT 1
         `,
-        [cid]
+        [cid, cid]
     );
 
     return rows[0] || null;
@@ -63,12 +73,12 @@ export const findCustomerForDashboard = async (cid) => {
 export const countActiveBookings = async (customerId) => {
     const [rows] = await db.execute(
         `
-        SELECT COUNT(*) AS total
-        FROM booking
-        WHERE cusref = ?
-          AND status = 1
+        SELECT (
+          (SELECT COUNT(*) FROM booking WHERE cusref = ? AND status = 1) +
+          (SELECT COUNT(*) FROM `jusjumpin_in_net`.booking WHERE cusref = ? AND status = 1)
+        ) AS total
         `,
-        [String(customerId)]
+        [String(customerId), String(customerId)]
     );
 
     return Number(rows[0]?.total || 0);
@@ -81,12 +91,12 @@ export const countActiveBookings = async (customerId) => {
 export const countPartyFiles = async (mobile) => {
     const [rows] = await db.execute(
         `
-        SELECT COUNT(*) AS total
-        FROM bill
-        WHERE mobile = ?
-          AND status = 1
+        SELECT (
+          (SELECT COUNT(*) FROM bill WHERE mobile = ? AND status = 1) +
+          (SELECT COUNT(*) FROM `jusjumpin_in_net`.bill WHERE mobile = ? AND status = 1)
+        ) AS total
         `,
-        [mobile]
+        [mobile, mobile]
     );
 
     return Number(rows[0]?.total || 0);
@@ -99,12 +109,12 @@ export const countPartyFiles = async (mobile) => {
 export const countOpenQueries = async (mobile) => {
     const [rows] = await db.execute(
         `
-        SELECT COUNT(*) AS total
-        FROM query
-        WHERE mobile = ?
-          AND status != 'closed'
+        SELECT (
+          (SELECT COUNT(*) FROM query WHERE mobile = ? AND status != 'closed') +
+          (SELECT COUNT(*) FROM `jusjumpin_in_net`.query WHERE mobile = ? AND status != 'closed')
+        ) AS total
         `,
-        [mobile]
+        [mobile, mobile]
     );
 
     return Number(rows[0]?.total || 0);
@@ -116,9 +126,9 @@ export const countOpenQueries = async (mobile) => {
 export const findStores = async () => {
     const [rows] = await db.execute(
         `
-        SELECT uname
-        FROM admin
-        WHERE utype = 'store' AND status = 1
+        SELECT uname FROM admin WHERE utype = 'store' AND status = 1
+        UNION ALL
+        SELECT uname FROM `jusjumpin_in_net`.admin WHERE utype = 'store' AND status = 1
         `
     );
 
@@ -146,10 +156,17 @@ export const findNextVisit = async (customerId) => {
         WHERE cusref = ?
           AND date >= CURDATE()
           AND cancellation_flag = 0
+        UNION ALL
+        SELECT
+            bid, bookid, date, time, endtime, strtime, duration, pack, cusname
+        FROM `jusjumpin_in_net`.booking
+        WHERE cusref = ?
+          AND date >= CURDATE()
+          AND cancellation_flag = 0
         ORDER BY date ASC, bid ASC
         LIMIT 1
         `,
-        [String(customerId)]
+        [String(customerId), String(customerId)]
     );
 
     return rows[0] || null;
@@ -177,10 +194,15 @@ export const findLatestBill = async (mobile) => {
             status
         FROM bill
         WHERE mobile = ?
+        UNION ALL
+        SELECT
+            blid, date, time, bkngno, fblno, event_type, net, finalamt, advance, pending, payment_mode, status
+        FROM `jusjumpin_in_net`.bill
+        WHERE mobile = ?
         ORDER BY date DESC, blid DESC
         LIMIT 1
         `,
-        [mobile]
+        [mobile, mobile]
     );
 
     return rows[0] || null;
@@ -204,10 +226,13 @@ export const getPendingAmount = async (mobile) => {
                 ),
                 0
             ) AS pendingAmount
-        FROM bill
-        WHERE mobile = ?
+        FROM (
+          SELECT pending FROM bill WHERE mobile = ?
+          UNION ALL
+          SELECT pending FROM `jusjumpin_in_net`.bill WHERE mobile = ?
+        ) AS combined_bills
         `,
-        [mobile]
+        [mobile, mobile]
     );
 
     return Number(rows[0]?.pendingAmount || 0);
@@ -233,12 +258,19 @@ export const findLatestEvent = async (mobile) => {
         WHERE mobile = ?
           AND event_type IS NOT NULL
           AND event_type <> ''
+        UNION ALL
+        SELECT
+            blid, event_type, bdate, fdate, ftime, tslot, theme, status
+        FROM `jusjumpin_in_net`.bill
+        WHERE mobile = ?
+          AND event_type IS NOT NULL
+          AND event_type <> ''
         ORDER BY
             COALESCE(fdate, STR_TO_DATE(bdate, '%Y-%m-%d')) DESC,
             blid DESC
         LIMIT 1
         `,
-        [mobile]
+        [mobile, mobile]
     );
 
     return rows[0] || null;

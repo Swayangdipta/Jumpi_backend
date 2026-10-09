@@ -4,70 +4,52 @@ import db from "../../database/db.js";
  * Find customer by mobile number
  */
 export const findCustomerByMobile = async (mobile) => {
-
     const [rows] = await db.execute(
         `
-        SELECT
-            cid,
-            name,
-            email,
-            mobile,
-            status,
-            cstatus
+        SELECT cid, name, email, mobile, status, cstatus, 'main' as source_db
         FROM customer
+        WHERE mobile = ?
+        UNION ALL
+        SELECT cid, name, email, mobile, status, cstatus, 'net' as source_db
+        FROM \`jusjumpin_in_net\`.customer
         WHERE mobile = ?
         LIMIT 1
         `,
-        [mobile]
+        [mobile, mobile]
     );
-
     return rows[0] || null;
 };
 
-/**
- * Find all customers by mobile number
- */
 export const findCustomersByMobile = async (mobile) => {
-
     const [rows] = await db.execute(
         `
-        SELECT
-            cid,
-            name,
-            email,
-            mobile,
-            status,
-            cstatus
+        SELECT cid, name, email, mobile, status, cstatus, 'main' as source_db
         FROM customer
         WHERE mobile = ?
+        UNION ALL
+        SELECT cid, name, email, mobile, status, cstatus, 'net' as source_db
+        FROM \`jusjumpin_in_net\`.customer
+        WHERE mobile = ?
         `,
-        [mobile]
+        [mobile, mobile]
     );
-
     return rows || [];
 };
 
-/**
- * Find customer by id
- */
 export const findCustomerById = async (cid) => {
-
     const [rows] = await db.execute(
         `
-        SELECT
-            cid,
-            name,
-            email,
-            mobile,
-            status,
-            cstatus
+        SELECT cid, name, email, mobile, status, cstatus, 'main' as source_db
         FROM customer
+        WHERE cid = ?
+        UNION ALL
+        SELECT cid, name, email, mobile, status, cstatus, 'net' as source_db
+        FROM \`jusjumpin_in_net\`.customer
         WHERE cid = ?
         LIMIT 1
         `,
-        [cid]
+        [cid, cid]
     );
-
     return rows[0] || null;
 };
 
