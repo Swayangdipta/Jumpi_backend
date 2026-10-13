@@ -55,13 +55,17 @@ export const getBookingHistory = async (
             offset
         } = getPagination(req.query);
 
+        const fromDate = req.query.fromDate || null;
+        const toDate   = req.query.toDate   || null;
 
         const result =
             await BookingsService.getBookingHistory({
                 customerId: req.user.cid,
                 page,
                 limit,
-                offset
+                offset,
+                fromDate,
+                toDate
             });
 
 

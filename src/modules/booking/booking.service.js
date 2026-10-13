@@ -55,7 +55,9 @@ export const getBookingHistory = async ({
     customerId,
     page,
     limit,
-    offset
+    offset,
+    fromDate,
+    toDate
 }) => {
 
     await getCustomer(customerId);
@@ -67,10 +69,12 @@ export const getBookingHistory = async ({
         findBookingHistory({
             customerId,
             limit,
-            offset
+            offset,
+            fromDate,
+            toDate
         }),
 
-        countBookings(customerId)
+        countBookings(customerId, { fromDate, toDate })
     ]);
 
 

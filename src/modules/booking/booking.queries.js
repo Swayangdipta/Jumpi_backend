@@ -95,8 +95,26 @@ export const findNextBooking = async (customerId) => {
 export const findBookingHistory = async ({
   customerId,
   limit,
-  offset
+  offset,
+  fromDate,
+  toDate
 }) => {
+  const dateFilter1 = fromDate && toDate
+    ? `AND b.date BETWEEN ? AND ?`
+    : fromDate
+      ? `AND b.date >= ?`
+      : toDate
+        ? `AND b.date <= ?`
+        : '';
+
+  const dateParams1 = fromDate && toDate
+    ? [fromDate, toDate]
+    : fromDate
+      ? [fromDate]
+      : toDate
+        ? [toDate]
+        : [];
+
   const [rows] = await db.execute(
     `
     SELECT
@@ -142,7 +160,7 @@ export const findBookingHistory = async ({
 
     FROM booking b
     LEFT JOIN activity act ON b.pack = act.id
-    WHERE b.cusref = ?
+    WHERE b.cusref = ? ${dateFilter1}
     
     UNION ALL
     
@@ -159,27 +177,43 @@ export const findBookingHistory = async ({
       ${ACTIVITY_FIELDS}
     FROM jusjumpin_in_net.booking b
     LEFT JOIN jusjumpin_in_net.activity act ON b.pack = act.id
-    WHERE b.cusref = ?
+    WHERE b.cusref = ? ${dateFilter1}
     
     ORDER BY date DESC, bid DESC
     LIMIT ? OFFSET ?
     `,
-    [String(customerId), String(customerId), limit, offset]
+    [String(customerId), ...dateParams1, String(customerId), ...dateParams1, limit, offset]
   );
 
   return rows;
 };
 
 
-export const countBookings = async (customerId) => {
+export const countBookings = async (customerId, { fromDate, toDate } = {}) => {
+  const dateFilter = fromDate && toDate
+    ? `AND date BETWEEN ? AND ?`
+    : fromDate
+      ? `AND date >= ?`
+      : toDate
+        ? `AND date <= ?`
+        : '';
+
+  const dateParams = fromDate && toDate
+    ? [fromDate, toDate]
+    : fromDate
+      ? [fromDate]
+      : toDate
+        ? [toDate]
+        : [];
+
   const [rows] = await db.execute(
     `
     SELECT (
-      (SELECT COUNT(*) FROM booking WHERE cusref = ?) +
-      (SELECT COUNT(*) FROM jusjumpin_in_net.booking WHERE cusref = ?)
+      (SELECT COUNT(*) FROM booking WHERE cusref = ? ${dateFilter}) +
+      (SELECT COUNT(*) FROM jusjumpin_in_net.booking WHERE cusref = ? ${dateFilter})
     ) AS total
     `,
-    [String(customerId), String(customerId)]
+    [String(customerId), ...dateParams, String(customerId), ...dateParams]
   );
 
   return Number(rows[0]?.total || 0);
