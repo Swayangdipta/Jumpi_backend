@@ -150,9 +150,19 @@ export const findVoucherDetails = async ({
 
 export const findAllStores = async () => {
   const [rows] = await db.execute(`
-    SELECT id, strname, 'jusjumpin' AS source_db FROM admin
+    SELECT id, strname, 'jusjumpin' AS source_db
+    FROM admin
+    WHERE (status = 1 OR status = '1')
+      AND strname IS NOT NULL
+      AND TRIM(strname) != ''
+      AND LOWER(TRIM(strname)) NOT IN ('admin', 'super admin', 'test')
     UNION ALL
-    SELECT id, strname, 'jusjumpin_in_net' AS source_db FROM jusjumpin_in_net.admin
+    SELECT id, strname, 'jusjumpin_in_net' AS source_db
+    FROM jusjumpin_in_net.admin
+    WHERE (status = 1 OR status = '1')
+      AND strname IS NOT NULL
+      AND TRIM(strname) != ''
+      AND LOWER(TRIM(strname)) NOT IN ('admin', 'super admin', 'test')
     ORDER BY strname ASC
   `);
   return rows;
@@ -163,14 +173,14 @@ export const findAllStores = async () => {
  * Replicates the PHP fetchcustomeroth.php diff-charge logic exactly.
  *
  * Steps:
- *  1. Find the voucher across both DBs (using the voucher number).
+ *  1. Find the voucher across both DBs (checking voucher number AND code).
  *  2. Get the original activity (from the voucher's source DB).
  *  3. Get the target store's Voucher Main activity with the same timemins.
  *  4. If charges match → diff = 0.
  *  5. If charges differ → find the target store's Daily activity rate and
  *     calculate diff using divisor (21 for aby 8/75, else 14), same as PHP.
  *
- * @param {string} voucherNumber
+ * @param {string} voucherNumber         - Can be voucher number OR individual voucher code
  * @param {string|number} storeAdminId   - `id` from admin table (the target store)
  * @param {string} storeSourceDb         - 'jusjumpin' | 'jusjumpin_in_net'
  */
@@ -180,28 +190,44 @@ export const checkVoucherValueAtStore = async ({
   storeSourceDb,
 }) => {
   const storePrefix = storeSourceDb === 'jusjumpin_in_net' ? 'jusjumpin_in_net.' : '';
+  const cleanVoucher = String(voucherNumber).trim();
 
-  // ── Step 1: find the voucher (check both DBs, take whichever has it) ──────
+  // ── Step 1: find the voucher (check both DBs by voucher number OR code) ───
   const [db1Rows] = await db.execute(
     `SELECT v.id, v.mainref, v.status, 'jusjumpin' AS source_db
      FROM vouchers v
-     WHERE v.voucher = ? AND v.status = '1'
+     WHERE (TRIM(v.voucher) = ? OR TRIM(v.code) = ?)
+       AND (v.status = '1' OR v.status = 1)
      LIMIT 1`,
-    [voucherNumber]
+    [cleanVoucher, cleanVoucher]
   );
 
   const [db2Rows] = await db.execute(
     `SELECT v.id, v.mainref, v.status, 'jusjumpin_in_net' AS source_db
      FROM jusjumpin_in_net.vouchers v
-     WHERE v.voucher = ? AND v.status = '1'
+     WHERE (TRIM(v.voucher) = ? OR TRIM(v.code) = ?)
+       AND (v.status = '1' OR v.status = 1)
      LIMIT 1`,
-    [voucherNumber]
+    [cleanVoucher, cleanVoucher]
   );
 
   const voucherRow = db1Rows[0] || db2Rows[0] || null;
 
   if (!voucherRow) {
-    return { found: false, diffCharge: 0 };
+    // Check if the voucher exists at all (e.g. status 0 = already redeemed)
+    const [chk1] = await db.execute(
+      `SELECT v.id, v.status FROM vouchers v WHERE (TRIM(v.voucher) = ? OR TRIM(v.code) = ?) LIMIT 1`,
+      [cleanVoucher, cleanVoucher]
+    );
+    const [chk2] = await db.execute(
+      `SELECT v.id, v.status FROM jusjumpin_in_net.vouchers v WHERE (TRIM(v.voucher) = ? OR TRIM(v.code) = ?) LIMIT 1`,
+      [cleanVoucher, cleanVoucher]
+    );
+    const existing = chk1[0] || chk2[0];
+    if (existing) {
+      return { found: false, isRedeemed: true, diffCharge: 0 };
+    }
+    return { found: false, isRedeemed: false, diffCharge: 0 };
   }
 
   const voucherPrefix = voucherRow.source_db === 'jusjumpin_in_net' ? 'jusjumpin_in_net.' : '';
@@ -216,8 +242,17 @@ export const checkVoucherValueAtStore = async ({
     ? `SELECT * FROM \`${voucherPrefix.slice(0, -1)}\`.\`activity\` WHERE \`id\` = ? LIMIT 1`
     : `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`;
 
-  const [origActRows] = await db.execute(origActQuery, [mainref]);
-  const roworig = origActRows[0];
+  let [origActRows] = await db.execute(origActQuery, [mainref]);
+  let roworig = origActRows[0];
+
+  // Fallback: check other DB's activity table if not found in primary
+  if (!roworig) {
+    const fallbackActQuery = voucherPrefix
+      ? `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`
+      : `SELECT * FROM \`jusjumpin_in_net\`.\`activity\` WHERE \`id\` = ? LIMIT 1`;
+    const [fbActRows] = await db.execute(fallbackActQuery, [mainref]);
+    roworig = fbActRows[0];
+  }
 
   if (!roworig) {
     return { found: true, diffCharge: 0 };
@@ -230,8 +265,17 @@ export const checkVoucherValueAtStore = async ({
     ? `SELECT * FROM \`${storePrefix.slice(0, -1)}\`.\`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Voucher Main' LIMIT 1`
     : `SELECT * FROM \`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Voucher Main' LIMIT 1`;
 
-  const [vmRows] = await db.execute(voucherMainQuery, [String(storeAdminId), String(timemins)]);
-  const rowcurr_vm = vmRows[0];
+  let [vmRows] = await db.execute(voucherMainQuery, [String(storeAdminId), String(timemins)]);
+  let rowcurr_vm = vmRows[0];
+
+  // Fallback: check other DB if store activity is stored in the other DB
+  if (!rowcurr_vm) {
+    const fbVmQuery = storePrefix
+      ? `SELECT * FROM \`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Voucher Main' LIMIT 1`
+      : `SELECT * FROM \`jusjumpin_in_net\`.\`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Voucher Main' LIMIT 1`;
+    const [fbVmRows] = await db.execute(fbVmQuery, [String(storeAdminId), String(timemins)]);
+    rowcurr_vm = fbVmRows[0];
+  }
 
   // ── Step 4: same charge? diff = 0 ────────────────────────────────────────
   if (rowcurr_vm && parseFloat(roworig.charge) === parseFloat(rowcurr_vm.charge)) {

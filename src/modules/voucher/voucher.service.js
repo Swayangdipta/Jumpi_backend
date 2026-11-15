@@ -137,7 +137,10 @@ export const getVoucherStoreCheck = async ({
   });
 
   if (!result.found) {
-    throw new ApiError(404, "Voucher not found or already redeemed.");
+    if (result.isRedeemed) {
+      throw new ApiError(400, "This voucher has already been redeemed.");
+    }
+    throw new ApiError(404, "Voucher not found or invalid voucher number/code.");
   }
 
   return {
