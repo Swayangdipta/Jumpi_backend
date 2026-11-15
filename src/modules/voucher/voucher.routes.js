@@ -5,7 +5,9 @@ import authMiddleware
 
 import {
   getVoucherHistory,
-  getVoucherDetails
+  getVoucherDetails,
+  getStores,
+  getVoucherStoreCheck,
 } from "./voucher.controller.js";
 
 
@@ -18,6 +20,18 @@ router.get(
   getVoucherHistory
 );
 
+// Must be before /:voucherNumber so it doesn't get swallowed
+router.get(
+  "/stores",
+  authMiddleware,
+  getStores
+);
+
+router.get(
+  "/store-check",
+  authMiddleware,
+  getVoucherStoreCheck
+);
 
 router.get(
   "/:voucherNumber",

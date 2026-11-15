@@ -148,6 +148,160 @@ export const findVoucherDetails = async ({
 };
 
 
+export const findAllStores = async () => {
+  const [rows] = await db.execute(`
+    SELECT id, strname, 'jusjumpin' AS source_db FROM admin
+    UNION ALL
+    SELECT id, strname, 'jusjumpin_in_net' AS source_db FROM jusjumpin_in_net.admin
+    ORDER BY strname ASC
+  `);
+  return rows;
+};
+
+
+/**
+ * Replicates the PHP fetchcustomeroth.php diff-charge logic exactly.
+ *
+ * Steps:
+ *  1. Find the voucher across both DBs (using the voucher number).
+ *  2. Get the original activity (from the voucher's source DB).
+ *  3. Get the target store's Voucher Main activity with the same timemins.
+ *  4. If charges match → diff = 0.
+ *  5. If charges differ → find the target store's Daily activity rate and
+ *     calculate diff using divisor (21 for aby 8/75, else 14), same as PHP.
+ *
+ * @param {string} voucherNumber
+ * @param {string|number} storeAdminId   - `id` from admin table (the target store)
+ * @param {string} storeSourceDb         - 'jusjumpin' | 'jusjumpin_in_net'
+ */
+export const checkVoucherValueAtStore = async ({
+  voucherNumber,
+  storeAdminId,
+  storeSourceDb,
+}) => {
+  const storePrefix = storeSourceDb === 'jusjumpin_in_net' ? 'jusjumpin_in_net.' : '';
+
+  // ── Step 1: find the voucher (check both DBs, take whichever has it) ──────
+  const [db1Rows] = await db.execute(
+    `SELECT v.id, v.mainref, v.status, 'jusjumpin' AS source_db
+     FROM vouchers v
+     WHERE v.voucher = ? AND v.status = '1'
+     LIMIT 1`,
+    [voucherNumber]
+  );
+
+  const [db2Rows] = await db.execute(
+    `SELECT v.id, v.mainref, v.status, 'jusjumpin_in_net' AS source_db
+     FROM jusjumpin_in_net.vouchers v
+     WHERE v.voucher = ? AND v.status = '1'
+     LIMIT 1`,
+    [voucherNumber]
+  );
+
+  const voucherRow = db1Rows[0] || db2Rows[0] || null;
+
+  if (!voucherRow) {
+    return { found: false, diffCharge: 0 };
+  }
+
+  const voucherPrefix = voucherRow.source_db === 'jusjumpin_in_net' ? 'jusjumpin_in_net.' : '';
+  const mainref = voucherRow.mainref;
+
+  if (!mainref) {
+    return { found: true, diffCharge: 0 };
+  }
+
+  // ── Step 2: original activity from the voucher's source DB ───────────────
+  const origActQuery = voucherPrefix
+    ? `SELECT * FROM \`${voucherPrefix.slice(0, -1)}\`.\`activity\` WHERE \`id\` = ? LIMIT 1`
+    : `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`;
+
+  const [origActRows] = await db.execute(origActQuery, [mainref]);
+  const roworig = origActRows[0];
+
+  if (!roworig) {
+    return { found: true, diffCharge: 0 };
+  }
+
+  const timemins = roworig.timemins;
+
+  // ── Step 3: target store's Voucher Main activity ──────────────────────────
+  const voucherMainQuery = storePrefix
+    ? `SELECT * FROM \`${storePrefix.slice(0, -1)}\`.\`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Voucher Main' LIMIT 1`
+    : `SELECT * FROM \`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Voucher Main' LIMIT 1`;
+
+  const [vmRows] = await db.execute(voucherMainQuery, [String(storeAdminId), String(timemins)]);
+  const rowcurr_vm = vmRows[0];
+
+  // ── Step 4: same charge? diff = 0 ────────────────────────────────────────
+  if (rowcurr_vm && parseFloat(roworig.charge) === parseFloat(rowcurr_vm.charge)) {
+    return { found: true, diffCharge: 0 };
+  }
+
+  // ── Step 5: charges differ — replicate the Daily-activity diff logic ──────
+  // PHP: date('N') >= 6 means Saturday (6) or Sunday (7)
+  const dayOfWeek = new Date().getDay(); // 0=Sun, 1=Mon...6=Sat
+  const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+  const normalClause = "AND (`weekend` = '' OR `weekend` IS NULL)";
+  const weekendClause = "AND `weekend` = '1'";
+  const activeClause = isWeekend ? weekendClause : normalClause;
+
+  const buildDailyQuery = (clause) => storePrefix
+    ? `SELECT * FROM \`${storePrefix.slice(0, -1)}\`.\`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Daily' AND (\`tafter\` != 'Yes' OR \`tafter\` IS NULL) ${clause} LIMIT 1`
+    : `SELECT * FROM \`activity\` WHERE \`aby\` = ? AND \`timemins\` = ? AND \`status\` = '1' AND \`atype\` = 'Daily' AND (\`tafter\` != 'Yes' OR \`tafter\` IS NULL) ${clause} LIMIT 1`;
+
+  const buildFallbackQuery = (clause) => storePrefix
+    ? `SELECT * FROM \`${storePrefix.slice(0, -1)}\`.\`activity\` WHERE \`aby\` = ? AND \`status\` = '1' AND \`atype\` = 'Daily' AND (\`tafter\` != 'Yes' OR \`tafter\` IS NULL) ${clause} ORDER BY \`timemins\` ASC LIMIT 1`
+    : `SELECT * FROM \`activity\` WHERE \`aby\` = ? AND \`status\` = '1' AND \`atype\` = 'Daily' AND (\`tafter\` != 'Yes' OR \`tafter\` IS NULL) ${clause} ORDER BY \`timemins\` ASC LIMIT 1`;
+
+  let rowcurr = null;
+
+  // Try weekend/normal clause first
+  const [dailyRows] = await db.execute(buildDailyQuery(activeClause), [String(storeAdminId), String(timemins)]);
+  rowcurr = dailyRows[0] || null;
+
+  // Fallback: if weekend but no weekend activity, try normal
+  if (!rowcurr && isWeekend) {
+    const [dailyNormalRows] = await db.execute(buildDailyQuery(normalClause), [String(storeAdminId), String(timemins)]);
+    rowcurr = dailyNormalRows[0] || null;
+  }
+
+  // Fallback: no exact timemins match — get lowest timemins
+  if (!rowcurr) {
+    const [fbRows] = await db.execute(buildFallbackQuery(activeClause), [String(storeAdminId)]);
+    rowcurr = fbRows[0] || null;
+
+    if (!rowcurr && isWeekend) {
+      const [fbNormalRows] = await db.execute(buildFallbackQuery(normalClause), [String(storeAdminId)]);
+      rowcurr = fbNormalRows[0] || null;
+    }
+  }
+
+  let curr_charge = 0;
+  if (rowcurr) {
+    curr_charge = parseFloat(rowcurr.charge);
+  }
+
+  // PHP: $divisor = ($roworig_pk['aby'] == "8" || $roworig_pk['aby'] == "75") ? 21 : 14;
+  const divisor = (String(roworig.aby) === '8' || String(roworig.aby) === '75') ? 21 : 14;
+  const orig_charge = parseFloat(roworig.charge) / divisor;
+  const raw_diff = curr_charge - orig_charge;
+  const diffCharge = Math.max(0, raw_diff);
+
+  return {
+    found: true,
+    diffCharge: Math.round(diffCharge),
+    voucherSourceDb: voucherRow.source_db,
+    origActivity: {
+      timemins: roworig.timemins,
+      charge: roworig.charge,
+      name: roworig.name,
+    },
+  };
+};
+
+
 export const findVoucherUsage = async (voucherIds) => {
   if (!voucherIds.length) {
     return [];

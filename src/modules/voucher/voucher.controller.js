@@ -77,3 +77,37 @@ export const getVoucherDetails = async (
     next(error);
   }
 };
+
+
+export const getStores = async (req, res, next) => {
+  try {
+    const stores = await VoucherService.getStores();
+    return successResponse(res, "Stores fetched successfully.", stores);
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+export const getVoucherStoreCheck = async (req, res, next) => {
+  try {
+    const { voucherNumber, storeAdminId, storeSourceDb } = req.query;
+
+    if (!voucherNumber || !voucherNumber.trim()) {
+      throw new ApiError(400, "voucherNumber query param is required.");
+    }
+    if (!storeAdminId) {
+      throw new ApiError(400, "storeAdminId query param is required.");
+    }
+
+    const result = await VoucherService.getVoucherStoreCheck({
+      voucherNumber,
+      storeAdminId,
+      storeSourceDb,
+    });
+
+    return successResponse(res, "Voucher store check completed.", result);
+  } catch (error) {
+    next(error);
+  }
+};

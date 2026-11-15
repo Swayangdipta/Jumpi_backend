@@ -4,7 +4,9 @@ import {
   findVoucherHistory,
   countVoucherGroups,
   findVoucherDetails,
-  findVoucherUsage
+  findVoucherUsage,
+  findAllStores,
+  checkVoucherValueAtStore,
 } from "./voucher.queries.js";
 
 import {
@@ -103,4 +105,43 @@ export const getVoucherDetails = async ({
     rows,
     usage
   });
+};
+
+
+export const getStores = async () => {
+  const rows = await findAllStores();
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.strname,
+    sourceDb: r.source_db,
+  }));
+};
+
+
+export const getVoucherStoreCheck = async ({
+  voucherNumber,
+  storeAdminId,
+  storeSourceDb,
+}) => {
+  if (!voucherNumber || !voucherNumber.trim()) {
+    throw new ApiError(400, "Voucher number is required.");
+  }
+  if (!storeAdminId) {
+    throw new ApiError(400, "Store is required.");
+  }
+
+  const result = await checkVoucherValueAtStore({
+    voucherNumber: voucherNumber.trim(),
+    storeAdminId,
+    storeSourceDb: storeSourceDb || 'jusjumpin',
+  });
+
+  if (!result.found) {
+    throw new ApiError(404, "Voucher not found or already redeemed.");
+  }
+
+  return {
+    diffCharge: result.diffCharge,
+    diffFormatted: Number(result.diffCharge).toFixed(2),
+  };
 };
