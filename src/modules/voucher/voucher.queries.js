@@ -152,14 +152,14 @@ export const findAllStores = async () => {
   const [rows] = await db.execute(`
     SELECT id, strname, 'jusjumpin' AS source_db
     FROM admin
-    WHERE (status = 1 OR status = '1')
+    WHERE status = '1'
       AND strname IS NOT NULL
       AND TRIM(strname) != ''
       AND LOWER(TRIM(strname)) NOT IN ('admin', 'super admin', 'test')
     UNION ALL
     SELECT id, strname, 'jusjumpin_in_net' AS source_db
     FROM jusjumpin_in_net.admin
-    WHERE (status = 1 OR status = '1')
+    WHERE status = '1'
       AND strname IS NOT NULL
       AND TRIM(strname) != ''
       AND LOWER(TRIM(strname)) NOT IN ('admin', 'super admin', 'test')
@@ -169,16 +169,37 @@ export const findAllStores = async () => {
 };
 
 
+const findActivityById = async (activityId, preferredPrefix) => {
+  if (!activityId) return null;
+
+  const primaryQuery = preferredPrefix
+    ? `SELECT * FROM \`${preferredPrefix.slice(0, -1)}\`.\`activity\` WHERE \`id\` = ? LIMIT 1`
+    : `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`;
+
+  const [rows] = await db.execute(primaryQuery, [activityId]);
+  if (rows[0]) return rows[0];
+
+  const fallbackQuery = preferredPrefix
+    ? `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`
+    : `SELECT * FROM \`jusjumpin_in_net\`.\`activity\` WHERE \`id\` = ? LIMIT 1`;
+
+  const [fbRows] = await db.execute(fallbackQuery, [activityId]);
+  return fbRows[0] || null;
+};
+
+
 /**
  * Replicates the PHP fetchcustomeroth.php diff-charge logic exactly.
  *
  * Steps:
  *  1. Find the voucher across both DBs (checking voucher number AND code).
- *  2. Get the original activity (from the voucher's source DB).
+ *  2. Get the original pack activity (mainref) and voucher activity (activity)
+ *     from the voucher's source DB.
  *  3. Get the target store's Voucher Main activity with the same timemins.
- *  4. If charges match → diff = 0.
- *  5. If charges differ → find the target store's Daily activity rate and
- *     calculate diff using divisor (21 for aby 8/75, else 14), same as PHP.
+ *  4. If charges match -> diff = 0, timeplay = timemins.
+ *  5. If charges differ -> find the target store's Daily activity rate,
+ *     set timeplay from the matched Daily activity, and calculate
+ *     diff = curr_charge - orig_activity.charge.
  *
  * @param {string} voucherNumber         - Can be voucher number OR individual voucher code
  * @param {string|number} storeAdminId   - `id` from admin table (the target store)
@@ -194,19 +215,19 @@ export const checkVoucherValueAtStore = async ({
 
   // ── Step 1: find the voucher (check both DBs by voucher number OR code) ───
   const [db1Rows] = await db.execute(
-    `SELECT v.id, v.mainref, v.status, 'jusjumpin' AS source_db
+    `SELECT v.id, v.mainref, v.activity, v.status, 'jusjumpin' AS source_db
      FROM vouchers v
      WHERE (TRIM(v.voucher) = ? OR TRIM(v.code) = ?)
-       AND (v.status = '1' OR v.status = 1)
+       AND v.status = '1'
      LIMIT 1`,
     [cleanVoucher, cleanVoucher]
   );
 
   const [db2Rows] = await db.execute(
-    `SELECT v.id, v.mainref, v.status, 'jusjumpin_in_net' AS source_db
+    `SELECT v.id, v.mainref, v.activity, v.status, 'jusjumpin_in_net' AS source_db
      FROM jusjumpin_in_net.vouchers v
      WHERE (TRIM(v.voucher) = ? OR TRIM(v.code) = ?)
-       AND (v.status = '1' OR v.status = 1)
+       AND v.status = '1'
      LIMIT 1`,
     [cleanVoucher, cleanVoucher]
   );
@@ -225,37 +246,26 @@ export const checkVoucherValueAtStore = async ({
     );
     const existing = chk1[0] || chk2[0];
     if (existing) {
-      return { found: false, isRedeemed: true, diffCharge: 0 };
+      return { found: false, isRedeemed: true, diffCharge: 0, timeplay: null };
     }
-    return { found: false, isRedeemed: false, diffCharge: 0 };
+    return { found: false, isRedeemed: false, diffCharge: 0, timeplay: null };
   }
 
   const voucherPrefix = voucherRow.source_db === 'jusjumpin_in_net' ? 'jusjumpin_in_net.' : '';
   const mainref = voucherRow.mainref;
 
   if (!mainref) {
-    return { found: true, diffCharge: 0 };
+    return { found: true, diffCharge: 0, timeplay: null };
   }
 
-  // ── Step 2: original activity from the voucher's source DB ───────────────
-  const origActQuery = voucherPrefix
-    ? `SELECT * FROM \`${voucherPrefix.slice(0, -1)}\`.\`activity\` WHERE \`id\` = ? LIMIT 1`
-    : `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`;
-
-  let [origActRows] = await db.execute(origActQuery, [mainref]);
-  let roworig = origActRows[0];
-
-  // Fallback: check other DB's activity table if not found in primary
-  if (!roworig) {
-    const fallbackActQuery = voucherPrefix
-      ? `SELECT * FROM \`activity\` WHERE \`id\` = ? LIMIT 1`
-      : `SELECT * FROM \`jusjumpin_in_net\`.\`activity\` WHERE \`id\` = ? LIMIT 1`;
-    const [fbActRows] = await db.execute(fallbackActQuery, [mainref]);
-    roworig = fbActRows[0];
-  }
+  // ── Step 2: original pack activity (mainref) and per-voucher activity ─────
+  const [roworig, roworigCh] = await Promise.all([
+    findActivityById(mainref, voucherPrefix),
+    findActivityById(voucherRow.activity, voucherPrefix),
+  ]);
 
   if (!roworig) {
-    return { found: true, diffCharge: 0 };
+    return { found: true, diffCharge: 0, timeplay: null };
   }
 
   const timemins = roworig.timemins;
@@ -279,7 +289,17 @@ export const checkVoucherValueAtStore = async ({
 
   // ── Step 4: same charge? diff = 0 ────────────────────────────────────────
   if (rowcurr_vm && parseFloat(roworig.charge) === parseFloat(rowcurr_vm.charge)) {
-    return { found: true, diffCharge: 0 };
+    return {
+      found: true,
+      diffCharge: 0,
+      timeplay: timemins ?? null,
+      voucherSourceDb: voucherRow.source_db,
+      origActivity: {
+        timemins: roworig.timemins,
+        charge: roworig.charge,
+        name: roworig.name,
+      },
+    };
   }
 
   // ── Step 5: charges differ — replicate the Daily-activity diff logic ──────
@@ -323,19 +343,20 @@ export const checkVoucherValueAtStore = async ({
   }
 
   let curr_charge = 0;
+  let timeplay = null;
   if (rowcurr) {
-    curr_charge = parseFloat(rowcurr.charge);
+    curr_charge = parseFloat(rowcurr.charge) || 0;
+    timeplay = rowcurr.timemins ?? null;
   }
 
-  // PHP: $divisor = ($roworig_pk['aby'] == "8" || $roworig_pk['aby'] == "75") ? 21 : 14;
-  const divisor = (String(roworig.aby) === '8' || String(roworig.aby) === '75') ? 21 : 14;
-  const orig_charge = parseFloat(roworig.charge) / divisor;
+  const orig_charge = roworigCh ? (parseFloat(roworigCh.charge) || 0) : 0;
   const raw_diff = curr_charge - orig_charge;
   const diffCharge = Math.max(0, raw_diff);
 
   return {
     found: true,
     diffCharge: Math.round(diffCharge),
+    timeplay,
     voucherSourceDb: voucherRow.source_db,
     origActivity: {
       timemins: roworig.timemins,

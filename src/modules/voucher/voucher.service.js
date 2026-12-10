@@ -146,5 +146,6 @@ export const getVoucherStoreCheck = async ({
   return {
     diffCharge: result.diffCharge,
     diffFormatted: Number(result.diffCharge).toFixed(2),
+    timeplay: result.timeplay ?? null,
   };
 };
