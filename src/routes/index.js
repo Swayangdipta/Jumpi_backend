@@ -12,6 +12,8 @@ import bookingRoutes from "../modules/booking/booking.routes.js";
 
 import voucherRoutes from "../modules/voucher/voucher.routes.js";
 
+import paymentRoutes from "../modules/payment/payment.routes.js";
+
 import db from "../database/db.js";
 
 const router = Router();
@@ -27,6 +29,8 @@ router.use("/queries",queriesRoutes);
 router.use("/bookings",bookingRoutes);
 
 router.use("/vouchers", voucherRoutes);
+
+router.use("/payments", paymentRoutes);
 
 router.get("/", (req, res) => {
 
