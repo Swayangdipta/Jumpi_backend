@@ -108,7 +108,9 @@ export const getBookingHistory = async ({
  */
 export const getBookingDetails = async ({
     customerId,
-    bookingId
+    bookingId,
+    sourceDb,
+    sourceTable
 }) => {
 
     await getCustomer(customerId);
@@ -116,7 +118,9 @@ export const getBookingDetails = async ({
     const booking =
         await findBookingById({
             bookingId,
-            customerId
+            customerId,
+            sourceDb,
+            sourceTable
         });
 
 

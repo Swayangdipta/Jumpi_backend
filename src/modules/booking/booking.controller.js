@@ -113,7 +113,9 @@ export const getBookingDetails = async (
         const booking =
             await BookingsService.getBookingDetails({
                 customerId: req.user.cid,
-                bookingId
+                bookingId,
+                sourceDb: req.query.sourceDb || null,
+                sourceTable: req.query.sourceTable || null
             });
 
 

@@ -66,7 +66,11 @@ export const mapBooking = (booking) => ({
     flag: booking.redeem_flag
   },
 
-  qrSerial: booking.qrserial
+  qrSerial: booking.qrserial,
+
+  sourceDb: booking.source_db || null,
+  sourceTable: booking.source_table || "booking",
+  customerSourceDb: booking.cussourcedb || null
 });
 
 

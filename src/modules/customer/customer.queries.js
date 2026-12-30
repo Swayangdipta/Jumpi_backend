@@ -68,17 +68,20 @@ export const findCustomerForDashboard = async (cid) => {
 
 
 /**
- * Count Total Activity from booking table where status=1
+ * Count Total Activity from booking & bookingapp tables where status='1'
  */
 export const countActiveBookings = async (customerId) => {
+    const cid = String(customerId);
     const [rows] = await db.execute(
         `
         SELECT (
-          (SELECT COUNT(*) FROM booking WHERE cusref = ? AND status = 1) +
-          (SELECT COUNT(*) FROM jusjumpin_in_net.booking WHERE cusref = ? AND status = 1)
+          (SELECT COUNT(*) FROM booking WHERE cusref = ? AND status = '1') +
+          (SELECT COUNT(*) FROM bookingapp WHERE cusref = ? AND status = '1') +
+          (SELECT COUNT(*) FROM jusjumpin_in_net.booking WHERE cusref = ? AND status = '1') +
+          (SELECT COUNT(*) FROM jusjumpin_in_net.bookingapp WHERE cusref = ? AND status = '1')
         ) AS total
         `,
-        [String(customerId), String(customerId)]
+        [cid, cid, cid, cid]
     );
 
     return Number(rows[0]?.total || 0);
@@ -140,6 +143,7 @@ export const findStores = async () => {
  */
 export const findNextVisit = async (customerId) => {
     // keeping it just in case, though it's removed from dashboard UI
+    const cid = String(customerId);
     const [rows] = await db.execute(
         `
         SELECT
@@ -159,14 +163,30 @@ export const findNextVisit = async (customerId) => {
         UNION ALL
         SELECT
             bid, bookid, date, time, endtime, strtime, duration, pack, cusname
+        FROM bookingapp
+        WHERE cusref = ?
+          AND date >= CURDATE()
+          AND cancellation_flag = 0
+          AND status = '1'
+        UNION ALL
+        SELECT
+            bid, bookid, date, time, endtime, strtime, duration, pack, cusname
         FROM jusjumpin_in_net.booking
         WHERE cusref = ?
           AND date >= CURDATE()
           AND cancellation_flag = 0
+        UNION ALL
+        SELECT
+            bid, bookid, date, time, endtime, strtime, duration, pack, cusname
+        FROM jusjumpin_in_net.bookingapp
+        WHERE cusref = ?
+          AND date >= CURDATE()
+          AND cancellation_flag = 0
+          AND status = '1'
         ORDER BY date ASC, bid ASC
         LIMIT 1
         `,
-        [String(customerId), String(customerId)]
+        [cid, cid, cid, cid]
     );
 
     return rows[0] || null;
